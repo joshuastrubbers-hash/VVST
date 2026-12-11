@@ -15,7 +15,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Prefer local JUCE checkout in third_party/JUCE; fallback to FetchContent if absent
+# Prefer local JUCE checkout in third_party/JUCE; fallback to FetchContent (JUCE 8.0.6 for macOS 15 / Xcode 16 & MSVC)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/JUCE/CMakeLists.txt")
     set(VVST_JUCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/JUCE")
     add_subdirectory("${VVST_JUCE_DIR}")
@@ -24,7 +24,7 @@ else()
     FetchContent_Declare(
         JUCE
         GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-        GIT_TAG 7.0.12
+        GIT_TAG 8.0.6
         GIT_SHALLOW TRUE
     )
     FetchContent_MakeAvailable(JUCE)
