@@ -1,0 +1,109 @@
+name: Build VVST (macOS Universal & Windows x64)
+
+on:
+  push:
+    branches: [ main, macos-support ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    name: macOS Universal (Apple Silicon + Intel)
+    runs-on: macos-15
+    steps:
+      - name: Checkout VVST
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (Universal arm64 + x86_64)
+        run: |
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="11.0"
+
+      - name: Build VST3, AU, Standalone, and Unit Tests
+        run: cmake --build build --config Release --parallel
+
+      - name: Run Unit Tests
+        run: ./build/VVSTTests_artefacts/Release/VVSTTests
+
+      - name: Ad-Hoc Codesign & Package macOS Universal Zip
+        run: |
+          mkdir -p dist/VVST-macOS/VST3 dist/VVST-macOS/AU dist/VVST-macOS/Standalone
+          cp -R "build/VVST_FX_artefacts/Release/VST3/VVST.vst3" dist/VVST-macOS/VST3/
+          cp -R "build/VVST_Synth_artefacts/Release/VST3/VVST Synth.vst3" dist/VVST-macOS/VST3/
+          cp -R "build/VVST_FX_artefacts/Release/AU/VVST.component" dist/VVST-macOS/AU/
+          cp -R "build/VVST_Synth_artefacts/Release/AU/VVST Synth.component" dist/VVST-macOS/AU/
+          cp -R "build/VVST_FX_artefacts/Release/Standalone/VVST.app" dist/VVST-macOS/Standalone/
+          cp -R "build/VVST_Synth_artefacts/Release/Standalone/VVST Synth.app" dist/VVST-macOS/Standalone/
+          cp Scripts/Install_VVST_macOS.command dist/VVST-macOS/
+          chmod +x dist/VVST-macOS/Install_VVST_macOS.command
+
+          for bundle in \
+            "dist/VVST-macOS/VST3/VVST.vst3" \
+            "dist/VVST-macOS/VST3/VVST Synth.vst3" \
+            "dist/VVST-macOS/AU/VVST.component" \
+            "dist/VVST-macOS/AU/VVST Synth.component" \
+            "dist/VVST-macOS/Standalone/VVST.app" \
+            "dist/VVST-macOS/Standalone/VVST Synth.app"; do
+            codesign --force --deep --sign - "$bundle"
+          done
+
+          cd dist && zip -r ../VVST-macOS-Universal.zip VVST-macOS
+
+      - name: Upload macOS Universal Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VVST-macOS-Universal
+          path: VVST-macOS-Universal.zip
+
+  build-windows:
+    name: Windows x64 (MSVC)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout VVST
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build VST3, Standalone, and Unit Tests
+        run: cmake --build build --config Release --parallel
+
+      - name: Run Unit Tests
+        run: .\build\VVSTTests_artefacts\Release\VVSTTests.exe
+
+      - name: Package Windows x64 Zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist\VVST-Windows\VST3, dist\VVST-Windows\Standalone | Out-Null
+          Copy-Item -Recurse "build\VVST_FX_artefacts\Release\VST3\VVST.vst3" dist\VVST-Windows\VST3\
+          Copy-Item -Recurse "build\VVST_Synth_artefacts\Release\VST3\VVST Synth.vst3" dist\VVST-Windows\VST3\
+          Copy-Item "build\VVST_FX_artefacts\Release\Standalone\VVST.exe" dist\VVST-Windows\Standalone\
+          Copy-Item "build\VVST_Synth_artefacts\Release\Standalone\VVST Synth.exe" dist\VVST-Windows\Standalone\
+          Compress-Archive -Path dist\VVST-Windows -DestinationPath VVST-Windows-x64.zip -Force
+
+      - name: Upload Windows x64 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VVST-Windows-x64
+          path: VVST-Windows-x64.zip
+
+  release:
+    name: Publish GitHub Release (on v* tags)
+    needs: [ build-macos, build-windows ]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/VVST-macOS-Universal/VVST-macOS-Universal.zip
+            artifacts/VVST-Windows-x64/VVST-Windows-x64.zip

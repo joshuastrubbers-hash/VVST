@@ -1,4 +1,14 @@
 cmake_minimum_required(VERSION 3.22)
+
+if(APPLE)
+    if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS deployment version")
+    endif()
+    if(NOT CMAKE_OSX_ARCHITECTURES)
+        set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Build Universal Binary for Apple Silicon and Intel Macs")
+    endif()
+endif()
+
 project(VVST VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -7,7 +17,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Prefer local JUCE checkout in third_party/JUCE; fallback to FetchContent if absent
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/JUCE/CMakeLists.txt")
-    add_subdirectory(third_party/JUCE)
+    set(VVST_JUCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/JUCE")
+    add_subdirectory("${VVST_JUCE_DIR}")
 else()
     include(FetchContent)
     FetchContent_Declare(
@@ -17,6 +28,25 @@ else()
         GIT_SHALLOW TRUE
     )
     FetchContent_MakeAvailable(JUCE)
+    set(VVST_JUCE_DIR "${juce_SOURCE_DIR}")
+endif()
+
+# Guard against JUCE 7.0.12 dead template constructor rejected by Clang 19+ / Apple Clang 16+
+set(VVST_JUCE_API_HDR "${VVST_JUCE_DIR}/modules/juce_audio_processors/processors/juce_AudioPluginInstance.h")
+if(EXISTS "${VVST_JUCE_API_HDR}")
+    file(READ "${VVST_JUCE_API_HDR}" _juce_hdr_content)
+    string(FIND "${_juce_hdr_content}" "AudioPluginInstance (const short channelLayoutList[numLayouts][2]) : AudioProcessor (channelLayoutList) {}" _bad_ctor_pos)
+    if(NOT _bad_ctor_pos EQUAL -1)
+        string(REPLACE
+            "    template <size_t numLayouts>\n    AudioPluginInstance (const short channelLayoutList[numLayouts][2]) : AudioProcessor (channelLayoutList) {}"
+            "    // Patched by VVST CMake for Clang 19+/Apple Clang 16+ strict two-phase lookup"
+            _juce_hdr_patched "${_juce_hdr_content}")
+        string(REPLACE
+            "    template <size_t numLayouts>\r\n    AudioPluginInstance (const short channelLayoutList[numLayouts][2]) : AudioProcessor (channelLayoutList) {}"
+            "    // Patched by VVST CMake for Clang 19+/Apple Clang 16+ strict two-phase lookup"
+            _juce_hdr_patched "${_juce_hdr_patched}")
+        file(WRITE "${VVST_JUCE_API_HDR}" "${_juce_hdr_patched}")
+    endif()
 endif()
 
 # Shared source files for both VVST FX and VVST Synth
@@ -56,6 +86,12 @@ set(VVST_PLUGIN_SOURCES
     Source/UI/InspectorModalComponent.h
 )
 
+if(APPLE)
+    set(VVST_PLUGIN_FORMATS VST3 AU Standalone)
+else()
+    set(VVST_PLUGIN_FORMATS VST3 Standalone)
+endif()
+
 function(configure_vvst_target TARGET_NAME IS_SYNTH_FLAG PLUGIN_CODE_VAL PRODUCT_DISPLAY_NAME)
     juce_add_plugin(${TARGET_NAME}
         COMPANY_NAME "VVST Audio"
@@ -68,7 +104,7 @@ function(configure_vvst_target TARGET_NAME IS_SYNTH_FLAG PLUGIN_CODE_VAL PRODUCT
         COPY_PLUGIN_AFTER_BUILD FALSE
         PLUGIN_MANUFACTURER_CODE Vvst
         PLUGIN_CODE ${PLUGIN_CODE_VAL}
-        FORMATS VST3 Standalone
+        FORMATS ${VVST_PLUGIN_FORMATS}
         PRODUCT_NAME "${PRODUCT_DISPLAY_NAME}"
     )
 
@@ -97,6 +133,15 @@ function(configure_vvst_target TARGET_NAME IS_SYNTH_FLAG PLUGIN_CODE_VAL PRODUCT
             juce::juce_recommended_config_flags
             juce::juce_recommended_lto_flags
     )
+
+    if(APPLE)
+        target_compile_options(${TARGET_NAME} PRIVATE -include type_traits)
+        foreach(SUB_TARGET ${TARGET_NAME}_VST3 ${TARGET_NAME}_AU ${TARGET_NAME}_Standalone)
+            if(TARGET ${SUB_TARGET})
+                target_compile_options(${SUB_TARGET} PRIVATE -include type_traits)
+            endif()
+        endforeach()
+    endif()
 
     if(WIN32)
         target_link_libraries(${TARGET_NAME} PRIVATE winhttp)
@@ -144,6 +189,9 @@ target_link_libraries(VVSTTests
         juce::juce_events
         juce::juce_graphics
 )
+if(APPLE)
+    target_compile_options(VVSTTests PRIVATE -include type_traits)
+endif()
 if(WIN32)
     target_link_libraries(VVSTTests PRIVATE winhttp)
     if(MINGW)

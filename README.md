@@ -45,6 +45,27 @@ Then in **FL Studio**:
 
 ---
 
+## Installing in FL Studio (macOS — No Xcode Required!)
+
+Because macOS VST3/AU plugins require Apple's macOS SDK to compile, this branch (`macos-support`) includes:
+- Native macOS HTTPS networking (`NSURLSession` via JUCE) in `Source/AI/GeminiClient.cpp`
+- Universal Binary (`arm64` Apple Silicon + `x86_64` Intel) **VST3 + AU + Standalone** targets
+- Automated **GitHub Actions cloud builds** (`.github/workflows/build.yml`) using free GitHub `macos-15` runners
+
+### Zero-Setup Steps for macOS
+1. Push this repo to a free GitHub repository (public or private):
+   ```powershell
+   git remote add origin https://github.com/<your-username>/VVST.git
+   git push -u origin macos-support
+   ```
+2. Open your repo on GitHub → **Actions** tab → click the finished **Build VVST (macOS Universal & Windows x64)** run → download **`VVST-macOS-Universal.zip`**.
+3. On your Mac, unzip `VVST-macOS-Universal.zip` and double-click **`Install_VVST_macOS.command`** (or right-click → Open if macOS asks). It automatically clears quarantine, ad-hoc signs, and installs:
+   - `~/Library/Audio/Plug-Ins/VST3/VVST.vst3` & `VVST Synth.vst3`
+   - `~/Library/Audio/Plug-Ins/Components/VVST.component` & `VVST Synth.component`
+4. Open **FL Studio → Options → Manage plugins → Find installed plugins**.
+
+---
+
 ## Building from Source
 
 ```powershell

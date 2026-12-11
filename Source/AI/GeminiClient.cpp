@@ -145,6 +145,70 @@ bool GeminiClient::parseAiReplyJson (const juce::String& rawText,
     return true;
 }
 
+static bool performHttpPostJsonJuceUrl (const juce::String& model,
+                                        const juce::String& apiKey,
+                                        const juce::String& requestBodyUtf8,
+                                        juce::String& outResponseBody,
+                                        juce::String& outError,
+                                        const std::atomic<bool>& cancelFlag)
+{
+    const juce::String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
+                                + model.trim() + ":generateContent";
+    juce::URL url (endpoint);
+    url = url.withPOSTData (requestBodyUtf8);
+
+    int statusCode = 0;
+    const juce::String extraHeaders = "Content-Type: application/json\r\n"
+                                      "x-goog-api-key: " + apiKey.trim() + "\r\n";
+
+    auto options = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inPostData)
+                       .withExtraHeaders (extraHeaders)
+                       .withConnectionTimeoutMs (90000)
+                       .withStatusCode (&statusCode)
+                       .withHttpRequestCmd ("POST");
+
+    auto stream = url.createInputStream (options);
+    if (stream == nullptr)
+    {
+        outError = "Could not connect to generativelanguage.googleapis.com (HTTPS stream failed). Check internet connection.";
+        return false;
+    }
+
+    juce::MemoryBlock mem;
+    char chunk[4096];
+    while (! stream->isExhausted())
+    {
+        if (cancelFlag.load (std::memory_order_relaxed))
+        {
+            outError = "Request cancelled.";
+            return false;
+        }
+        const int n = stream->read (chunk, sizeof (chunk));
+        if (n <= 0)
+            break;
+        mem.append (chunk, static_cast<size_t> (n));
+    }
+
+    outResponseBody = mem.toString();
+
+    if (statusCode < 200 || statusCode >= 300)
+    {
+        juce::var errJson;
+        if (juce::JSON::parse (outResponseBody, errJson).wasOk())
+        {
+            if (auto* eObj = errJson.getDynamicObject())
+                if (auto* inner = eObj->getProperty ("error").getDynamicObject())
+                    outError = "Gemini API (" + juce::String (statusCode) + "): "
+                             + inner->getProperty ("message").toString();
+        }
+        if (outError.isEmpty())
+            outError = "Gemini HTTP error " + juce::String (statusCode) + ".";
+        return false;
+    }
+
+    return true;
+}
+
 bool GeminiClient::performHttpPostJson (const juce::String& model,
                                         const juce::String& apiKey,
                                         const juce::String& requestBodyUtf8,
@@ -153,6 +217,7 @@ bool GeminiClient::performHttpPostJson (const juce::String& model,
                                         const std::atomic<bool>& cancelFlag)
 {
 #if JUCE_WINDOWS
+    juce::ignoreUnused (&performHttpPostJsonJuceUrl);
     HINTERNET hSession = WinHttpOpen (L"VVST-Plugin/1.0",
                                       WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                       WINHTTP_NO_PROXY_NAME,
@@ -270,9 +335,7 @@ bool GeminiClient::performHttpPostJson (const juce::String& model,
 
     return true;
 #else
-    juce::ignoreUnused (model, apiKey, requestBodyUtf8, outResponseBody, cancelFlag);
-    outError = "WinHTTP is only available on Windows.";
-    return false;
+    return performHttpPostJsonJuceUrl (model, apiKey, requestBodyUtf8, outResponseBody, outError, cancelFlag);
 #endif
 }
 
