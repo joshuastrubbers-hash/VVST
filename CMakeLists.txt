@@ -131,8 +131,11 @@ function(configure_vvst_target TARGET_NAME IS_SYNTH_FLAG PLUGIN_CODE_VAL PRODUCT
             juce::juce_gui_extra
         PUBLIC
             juce::juce_recommended_config_flags
-            juce::juce_recommended_lto_flags
     )
+
+    if(NOT APPLE)
+        target_link_libraries(${TARGET_NAME} PUBLIC juce::juce_recommended_lto_flags)
+    endif()
 
     if(APPLE)
         target_compile_options(${TARGET_NAME} PRIVATE -include type_traits)
