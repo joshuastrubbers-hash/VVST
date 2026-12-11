@@ -137,26 +137,17 @@ function(configure_vvst_target TARGET_NAME IS_SYNTH_FLAG PLUGIN_CODE_VAL PRODUCT
         target_link_libraries(${TARGET_NAME} PUBLIC juce::juce_recommended_lto_flags)
     endif()
 
-    if(APPLE)
-        target_compile_options(${TARGET_NAME} PRIVATE -include type_traits)
-        foreach(SUB_TARGET ${TARGET_NAME}_VST3 ${TARGET_NAME}_AU ${TARGET_NAME}_Standalone)
-            if(TARGET ${SUB_TARGET})
-                target_compile_options(${SUB_TARGET} PRIVATE -include type_traits)
-            endif()
-        endforeach()
-    endif()
-
     if(WIN32)
         target_link_libraries(${TARGET_NAME} PRIVATE winhttp)
         if(MINGW)
             # Statically link MinGW/libc++ runtime so VST3 DLLs load in FL Studio without extra DLLs
             target_link_options(${TARGET_NAME} PRIVATE -static -static-libgcc -static-libstdc++)
-            target_compile_options(${TARGET_NAME} PRIVATE -include type_traits -Wno-unknown-pragmas -Wno-deprecated-declarations)
+            target_compile_options(${TARGET_NAME} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-include> $<$<COMPILE_LANGUAGE:CXX>:type_traits> -Wno-unknown-pragmas -Wno-deprecated-declarations)
             # Apply static runtime flags to the VST3 and Standalone sub-targets as well
             foreach(SUB_TARGET ${TARGET_NAME}_VST3 ${TARGET_NAME}_Standalone)
                 if(TARGET ${SUB_TARGET})
                     target_link_options(${SUB_TARGET} PRIVATE -static -static-libgcc -static-libstdc++)
-                    target_compile_options(${SUB_TARGET} PRIVATE -include type_traits -Wno-unknown-pragmas -Wno-deprecated-declarations)
+                    target_compile_options(${SUB_TARGET} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-include> $<$<COMPILE_LANGUAGE:CXX>:type_traits> -Wno-unknown-pragmas -Wno-deprecated-declarations)
                     target_link_libraries(${SUB_TARGET} PRIVATE winhttp)
                 endif()
             endforeach()
@@ -192,13 +183,10 @@ target_link_libraries(VVSTTests
         juce::juce_events
         juce::juce_graphics
 )
-if(APPLE)
-    target_compile_options(VVSTTests PRIVATE -include type_traits)
-endif()
 if(WIN32)
     target_link_libraries(VVSTTests PRIVATE winhttp)
     if(MINGW)
         target_link_options(VVSTTests PRIVATE -static -static-libgcc -static-libstdc++)
-        target_compile_options(VVSTTests PRIVATE -include type_traits -Wno-unknown-pragmas -Wno-deprecated-declarations)
+        target_compile_options(VVSTTests PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-include> $<$<COMPILE_LANGUAGE:CXX>:type_traits> -Wno-unknown-pragmas -Wno-deprecated-declarations)
     endif()
 endif()
