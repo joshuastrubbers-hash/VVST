@@ -1,0 +1,61 @@
+name: Publish Release from Verified Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Completed workflow run ID containing macOS and Windows artifacts'
+        required: true
+        type: string
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+        type: string
+
+jobs:
+  publish:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download verified artifacts from GitHub cloud
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release-files
+          gh run download "${{ inputs.run_id }}" --repo "${{ github.repository }}" --name VVST-macOS-Universal --dir release-files
+          gh run download "${{ inputs.run_id }}" --repo "${{ github.repository }}" --name VVST-Windows-x64 --dir release-files
+          ls -lh release-files
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sed 's/^          //' << 'EOF' > release-notes.md
+          ## VVST ${{ inputs.tag }} — Vibe-Coding VST3/AU Plugins for FL Studio
+
+          Native **VVST (Audio Effect)** and **VVST Synth (Polyphonic MIDI Instrument)** plugins powered by the **Google Gemini API** — chat inside the plugin to generate and refine DSP & GUI in real time.
+
+          ### Highlights
+          - **In-Plugin Gemini Vibe Coding** with hideable right-side chat sidebar & self-healing JSON validation
+          - **Two-Tier AI Behavior Manuals (JSON):** Global Default Manual + Per-Instance Local Plugin Manual
+          - **Full FL Studio Automation:** 64 dynamically named VST3 parameter slots + global Bypass / Input / Mix / Output
+          - **5-Period Pitch-Locked Oscilloscope** with automatic vertical zoom + 96-band FFT spectrum & stereo meters
+          - **6 Visual Theme Presets:** Studio Slate, Vintage Analog, Cyberpunk Neon, Minimal Braun, Retro CRT, Aurora Glass
+          - **Real-Time 22-Node DSP Engine**, 15 ms click-free hot-swap crossfade, safety limiter, Undo/Redo, A/B compare, and 6 starter presets
+
+          ### Downloads & Install
+          - **macOS (Apple Silicon M1–M4 & Intel — Universal Binary):** Download `VVST-macOS-Universal.zip`, unzip, and double-click `Install_VVST_macOS.command` (installs both VST3 and AU).
+          - **Windows (x64):** Download `VVST-Windows-x64.zip`, unzip, and copy `VST3\VVST.vst3` and `VST3\VVST Synth.vst3` into `C:\Program Files\Common Files\VST3\`.
+          EOF
+
+          gh release create "${{ inputs.tag }}" \
+            release-files/VVST-macOS-Universal.zip \
+            release-files/VVST-Windows-x64.zip \
+            --repo "${{ github.repository }}" \
+            --target main \
+            --title "VVST ${{ inputs.tag }} (macOS Universal & Windows x64)" \
+            --notes-file release-notes.md
