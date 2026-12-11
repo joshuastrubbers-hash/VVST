@@ -1,0 +1,25 @@
+# Build directories
+build/
+build-*/
+cmake-build-*/
+out/
+
+# Third-party dependencies fetched locally
+third_party/JUCE/
+
+# IDE & OS files
+.vscode/
+.vs/
+.idea/
+*.user
+*.suo
+*.DS_Store
+Thumbs.db
+
+# Compiled binaries outside build
+*.vst3
+*.dll
+*.exe
+*.pdb
+*.obj
+*.o
